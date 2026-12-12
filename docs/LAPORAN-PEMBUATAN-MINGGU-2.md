@@ -51,3 +51,126 @@ Buka docs/Final-UML-diagram.pdf dan docs/ADR-architecture-decisions.pdf langsung
 | [`3c91128`](https://github.com/hauraamandanasyiwa-ai/sevima-minggu-2/commit/3c91128) | 2026-11-20 | feat(diagram): tambahkan Sequence Diagram PMB dan Validasi KRS lengkap dengan alternate flow [AI-assisted] |
 | [`b5b72ed`](https://github.com/hauraamandanasyiwa-ai/sevima-minggu-2/commit/b5b72ed) | 2026-11-20 | feat(diagram): tambahkan Use Case Diagram SEVIMA-Mini dengan relasi include dan extend [AI-assisted] |
 | [`0264b7a`](https://github.com/hauraamandanasyiwa-ai/sevima-minggu-2/commit/0264b7a) | 2026-11-19 | docs(adr): tambahkan Architecture Decision Record (PDF) dan perbarui README final |
+
+## 6. Lampiran Cuplikan Kode Utama (Minggu 2)
+
+### `diagrams/usecase-diagram.mmd` ([Lihat kode lengkap di GitHub (92 baris)](https://github.com/hauraamandanasyiwa-ai/sevima-minggu-2/blob/main/diagrams/usecase-diagram.mmd))
+
+````mermaid
+%% SEVIMA-Mini Use Case Diagram (Minggu 2 - Refinement & Skenario)
+%% Aktor: Calon Mahasiswa, Mahasiswa, Dosen Pengampu, Dosen PA, Admin Akademik, Sistem PMB, Layanan Pembayaran Bank
+%% Relasi: Association (---), <<include>> (wajib: base --> included), <<extend>> (opsional: extension --> base)
+flowchart LR
+    %% ==========================================
+    %% AKTOR EKSTERNAL (Di luar System Boundary)
+    %% ==========================================
+    CalonMahasiswa(["[Aktor] Calon Mahasiswa"])
+    Mahasiswa(["[Aktor] Mahasiswa"])
+    DosenPengampu(["[Aktor] Dosen Pengampu"])
+    DosenPA(["[Aktor] Dosen PA"])
+    Admin(["[Aktor] Admin Akademik"])
+    SistemPMB(["[Sistem] Sistem PMB"])
+    BankGateway(["[Sistem] Layanan Pembayaran Bank"])
+
+    %% ==========================================
+    %% SYSTEM BOUNDARY: SEVIMA-Mini
+    %% ==========================================
+    subgraph SEVIMA_Mini ["System Boundary: SEVIMA-Mini"]
+        direction TB
+
+        %% Modul PMB
+        UC_Daftar(["Daftar Calon Mahasiswa"])
+        UC_Unggah(["Unggah Berkas PMB"])
+        UC_Verif(["Verifikasi Berkas PMB"])
+        UC_NIM(["Terbitkan NIM & Akun"])
+
+        %% Modul KRS
+        UC_IsiKRS(["Isi KRS"])
+        UC_CekPrasyarat(["Cek Prasyarat Mata Kuliah"])
+        UC_CekSKS(["Cek Batas Maks 24 SKS"])
+        UC_CekBentrok(["Cek Jadwal Bentrok"])
+        UC_ApproveKRS(["Approve KRS"])
+        UC_RevisiKRS(["Ajukan Revisi KRS"])
+
+        %% Modul Akademik, Nilai & Presensi
+        UC_InputNilai(["Input Nilai"])
+        UC_Transkrip(["Generate Transkrip"])
+        UC_KelolaJadwal(["Kelola Mata Kuliah & Jadwal"])
+        UC_Presensi(["Catat Presensi QR"])
+
+        %% Modul Keuangan / SPP
+        UC_BayarSPP(["Bayar SPP"])
+        UC_BayarDenda(["Bayar Denda Keterlambatan"])
+    end
+
+    %% ==========================================
+    %% ASOSIASI AKTOR -> USE CASE
+    %% ==========================================
+    CalonMahasiswa --- UC_Daftar
+    SistemPMB --- UC_Daftar
+    SistemPMB --- UC_Verif
+    Admin --- UC_Verif
+    Admin --- UC_KelolaJadwal
+
+# ... (dipotong untuk ringkasan laporan; total 92 baris — lihat lengkap di GitHub)
+````
+### `diagrams/sequence-krs.mmd` ([Lihat kode lengkap di GitHub (63 baris)](https://github.com/hauraamandanasyiwa-ai/sevima-minggu-2/blob/main/diagrams/sequence-krs.mmd))
+
+````mermaid
+%% SEVIMA-Mini Sequence Diagram: Validasi & Pengajuan KRS
+%% Partisipan sinkron dengan Class Diagram: KRSManager, KRSValidator, AkademikRepository, NotificationService
+%% Mencakup Loop, Self-Call, Strategy Pattern, Pengumpulan Semua Error, Pesan Asinkron, dan Alternate Flow (alt)
+sequenceDiagram
+    autonumber
+    actor Mahasiswa as Mahasiswa
+    participant KRSManager as KRSManager
+    participant KRSValidator as KRSValidator
+    participant AkademikRepository as AkademikRepository
+    participant NotificationService as NotificationService
+    actor DosenPA as DosenPA
+
+    Mahasiswa->>+KRSManager: submitKRS(mahasiswa, daftarCourse)
+    KRSManager->>+KRSValidator: validasiKRS(mahasiswa, daftarCourse)
+
+    %% ==========================================
+    %% PROSES VALIDASI (LOOP + SELF-CALL)
+    %% ==========================================
+    KRSValidator->>+AkademikRepository: getRiwayatNilaiLulus(mahasiswa.nim)
+    AkademikRepository-->>-KRSValidator: daftarCourseLulus
+
+    KRSValidator->>+AkademikRepository: getEnrollmentAktif(mahasiswa.nim, semesterAktif)
+    AkademikRepository-->>-KRSValidator: daftarEnrollmentAktif
+
+    loop Untuk setiap Course dalam daftarCourse
+        KRSValidator->>KRSValidator: cekPrasyarat(course, daftarCourseLulus)
+        KRSValidator->>KRSValidator: cekDuplicateEnrollment(course, daftarEnrollmentAktif)
+    end
+
+    %% Self-call menghitung total SKS dan cek bentrok jadwal
+    KRSValidator->>KRSValidator: hitungTotalSKS(daftarCourse, daftarEnrollmentAktif)
+    KRSValidator->>KRSValidator: cekJadwalBentrok(daftarCourse, daftarEnrollmentAktif)
+    Note right of KRSValidator: Best practice: kumpulkan SEMUA error<br/>ke dalam ValidationResult (jangan berhenti di error pertama)
+
+    KRSValidator-->>-KRSManager: ValidationResult(isValid, daftarError)
+
+    %% ==========================================
+    %% ALTERNATE FLOW (HAPPY PATH & ERROR HANDLING)
+    %% ==========================================
+    alt Semua validasi LOLOS (daftarError kosong)
+        KRSManager->>+AkademikRepository: simpanEnrollment(mahasiswa, daftarCourse, "PENDING_APPROVAL")
+        AkademikRepository-->>-KRSManager: daftarEnrollmentTersimpan
+
+        %% Pesan Asinkron via Observer Pattern
+        KRSManager-)NotificationService: notifySubscribers("KRS_SUBMITTED", mahasiswa, dosenPA)
+        KRSManager-->>Mahasiswa: KRS berhasil diajukan (Status: PENDING_APPROVAL)
+
+        activate NotificationService
+        NotificationService-)DosenPA: Notifikasi asinkron: Mahasiswa mengajukan KRS untuk direview
+        deactivate NotificationService
+
+    else Prasyarat mata kuliah belum lulus
+        KRSManager-->>Mahasiswa: KRS Ditolak — Prasyarat belum lulus (misal: "Struktur Data wajib lulus Algoritma & Pemrograman")
+
+    else Total SKS melebihi batas maksimal 24 SKS
+# ... (dipotong untuk ringkasan laporan; total 63 baris — lihat lengkap di GitHub)
+````
